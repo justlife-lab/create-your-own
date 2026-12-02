@@ -1376,9 +1376,14 @@ function pkgItem(key){
 const byId = id => /^p\d/.test(id) ? pkgItem(id) : TESTS.find(t=>t.id===id);
 const selected = () => [...state.sel].map(byId);
 /* No home collection charge. City prices come from the PKGS sheet data; items with no price (null) are quoted by the team. */
+const LOW_PRICE = 150, LOW_FIX = 149, MIN_TOTAL = 450;
+const rowP = t => t.p < LOW_PRICE ? LOW_FIX : t.p;
 function priceFor(list){
-  const sum = list.reduce((a,t)=>a+(t.p||0),0), quotes = list.filter(t=>t.p==null).length;
-  return {bundle:[], extra:list, sum, service:0, free:false, toFree:0, total:sum, listSum:sum, quotes};
+  /* Individual tests: each test under AED 150 counts as AED 149, unless the tests' normal prices add up to AED 450 or more. */
+  const real = list.filter(t=>!t.pkg && t.p!=null).reduce((a,t)=>a+t.p,0), low = real < MIN_TOTAL;
+  const eff = list.map(t=> (!t.pkg && t.p!=null && low && t.p<LOW_PRICE) ? {...t, p:LOW_FIX, orig:t.p} : t);
+  const sum = eff.reduce((a,t)=>a+(t.p||0),0), quotes = list.filter(t=>t.p==null).length;
+  return {bundle:[], extra:eff, sum, service:0, free:false, toFree:0, total:sum, listSum:sum, quotes, minApplied: eff.some(t=>t.orig!=null), toNormal: MIN_TOTAL-real};
 }
 const collectionLabel = () => "";
 const freeNudge = () => "";
@@ -1482,6 +1487,7 @@ function renderBasket(){
     ${cityBox()}<h3>Your package <span class="count num">${items.length} ${items.length===1?"test":"tests"}</span></h3>
     ${items.length ? basketLines() : `<p class="bempty"><span class="ico b" style="width:32px;height:32px;border-radius:8px">+</span>Add tests from the list to build your package.</p>`}
     ${items.length ? tubeBox(items) : ""}
+    ${pricing().minApplied ? `<p class="note">Individual tests under AED ${LOW_PRICE} are charged AED ${LOW_FIX} each. Add AED ${pricing().toNormal.toLocaleString("en-US")} more of individual tests to pay the normal price of each test.</p>` : ""}
     <div class="total"><span>Total</span><b class="num"><em>AED</em>${total().toLocaleString("en-US")}${pricing().quotes?" <small>+ quote</small>":""}</b></div>
     ${needsFasting() ? `<p class="note">⚠ Includes fasting tests. Fast 8–12 hours before your visit (water is fine).</p>` : ""}
     ${(state.day && state.slot!==null) ? `<div class="bmeta">Nurse visit: <b>${dayLabel(state.day)} · ${slotLabel(state.slot)}</b></div>` : ""}
@@ -1554,7 +1560,7 @@ function viewTests(){
     <div class="cust" id="custom"><div class="secban alt"><span class="n">2</span><div><h3>Create your own test</h3><small>Prescription-based or pick individual tests</small></div></div>
     <div class="rxc"><div><b>Have a doctor’s prescription?</b><p>Add it here. We review the prescription and send you a quote. Results in ${esc(PKGS[rxi].tat)}.</p></div>
       <button type="button" class="add ${rxOn?"on":""}" style="background:${rxOn?"var(--cyan)":"#fff"};cursor:pointer" data-padd="${rxk}">${rxOn?"✓ Added":"+ Add prescription test"}</button></div>
-    <p class="sub">Or pick from ${TESTS.length} individual tests and pay only for what you add.</p>
+    <p class="sub">Or pick from ${TESTS.length} individual tests. Each test under AED 150 is charged AED 149. When your individual tests add up to AED 450 or more, you pay the normal price of each test.</p>
     <div class="tools">
       <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input id="q" type="search" placeholder="Search e.g. Vitamin D, HbA1c, thyroid" value="${esc(state.q)}" autocomplete="off" aria-label="Search tests"></label>
@@ -1614,7 +1620,7 @@ function testRow(t){
     ${t.incl?`<span class="incl">Includes ${t.incl.length}: ${esc(t.incl.join(", "))}</span>`:""}
     <span class="tmeta" style="display:none">
     </span>
-    <span class="bot"><span class="price num"><em>AED</em>${t.p}</span>
+    <span class="bot"><span class="price num"><em>AED</em>${rowP(t)}</span>
       <span class="add"><span class="pl">+ Add</span><span class="ck">✓ Added</span></span></span></span></label>`;
 }
 
@@ -2043,7 +2049,7 @@ function srow(r){
   return `<label class="srow ${on?"pick":""}"><input type="checkbox" data-spick="${t.id}" ${on?"checked":""}>
     <span class="tile">${sampleIcon(t)}</span>
     <span class="sname"><b>${esc(t.n)}</b>${t.incl?`<span class="incl" style="display:block;margin-top:4px">Includes ${t.incl.length}: ${esc(t.incl.join(", "))}</span>`:""}<small>${r.why.map(w=>`<span class="why">${esc(w)}</span>`).join("")}${t.f?'<span class="why" style="background:var(--yellow-t);color:#8A6400">Fasting</span>':""}${inPkg?'<span class="inpkg">In your package</span>':""}</small></span>
-    <span class="sp num"><em>AED</em>${t.p}</span></label>`;
+    <span class="sp num"><em>AED</em>${rowP(t)}</span></label>`;
 }
 function renderSymOut(){
   const L = symLists();
